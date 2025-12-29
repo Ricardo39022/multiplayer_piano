@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Piano Multiplayer P2P 2025</title>
+    <script src="unpkg.com"></script>
+    <style>
+        body { margin: 0; display: flex; height: 100vh; background: #000; color: #fff; font-family: sans-serif; overflow: hidden; }
+        #overlay { position: fixed; inset: 0; background: #000; z-index: 999; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; cursor: pointer; }
+        #piano-container { flex: 1; overflow-x: auto; display: flex; align-items: flex-start; padding: 20px; background: #111; }
+        .key { flex-shrink: 0; border: 1px solid #000; cursor: pointer; position: relative; }
+        .white { width: 35px; height: 200px; background: #fff; z-index: 1; }
+        .black { width: 22px; height: 120px; background: #000; margin: 0 -11px; z-index: 2; border: 1px solid #333; }
+        .active { background: #00ff88 !important; }
+        #chat-area { width: 300px; background: #1a1a1a; display: flex; flex-direction: column; border-left: 2px solid #333; }
+        #msgs { flex: 1; overflow-y: auto; padding: 10px; font-size: 13px; border-bottom: 1px solid #333; }
+        input { padding: 15px; background: #000; border: none; color: #fff; outline: none; }
+    </style>
+</head>
+<body>
+
+<div id="overlay">
+    <h1>PIANO MULTIPLAYER P2P</h1>
+    <p>DÊ UM <b>CLIQUE DUPLO</b> PARA ENTRAR</p>
+    <p id="my-id" style="color: #0f0;"></p>
+</div>
+
+<div id="piano-container" id="piano"></div>
+
+<div id="chat-area">
+    <div id="msgs"></div>
+    <input type="text" id="chat-in" placeholder="Comando ou mensagem...">
+</div>
+
+<script>
+    const piano = document.getElementById('piano-container');
+    const chatIn = document.getElementById('chat-in');
+    const msgs = document.getElementById('msgs');
+    let peer, conn, connections = [];
+    let spamInterval = null;
+
+    // 1. Geração do Piano (A-1 a C10)
+    const notes = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+    for(let o=-1; o<=10; o++) {
+        notes.forEach(n => {
+            if(o===-1 && !['A','A#','B'].includes(n)) return;
+            if(o===10 && n!=='C') return;
+            let k = document.createElement('div');
+            k.className = `key ${n.includes('#')?'black':'white'}`;
+            k.id = n+o;
+            k.onmousedown = () => playNote(k.id, true);
+            piano.appendChild(k);
+        });
+    }
+
+    // 2. Sistema de Conexão (Peer-to-Peer)
+    document.getElementById('overlay').ondblclick = function() {
+        this.remove();
+        initP2P();
+    };
+
+    function initP2P() {
+        peer = new Peer();
+        peer.on('open', id => {
+            addMsg("Seu ID: " + id + " (Mande para amigos conectarem via console)");
+            console.log("Para conectar, digite no console: connectTo('ID_DO_AMIGO')");
+        });
+        peer.on('connection', c => setupConn(c));
+    }
+
+    function connectTo(id) {
+        let c = peer.connect(id);
+        setupConn(c);
+    }
+    window.connectTo = connectTo;
+
+    function setupConn(c) {
+        c.on('open', () => {
+            connections.push(c);
+            addMsg("Conectado!");
+        });
+        c.on('data', data => {
+            if(data.type === 'note') playNote(data.id, false);
+            if(data.type === 'msg') addMsg(data.txt);
+            if(data.type === 'crash') location.reload();
+        });
+    }
+
+    function broadcast(data) {
+        connections.forEach(c => c.send(data));
+    }
+
+    // 3. Lógica do Piano
+    function playNote(id, isLocal) {
+        let el = document.getElementById(id);
+        if(!el) return;
+        el.classList.add('active');
+        setTimeout(() => el.classList.remove('active'), 100);
+        let a = new Audio(`gleitz.github.io{id}.mp3`);
+        a.volume = 0.5; a.play().catch(()=>{});
+        if(isLocal) broadcast({type: 'note', id: id});
+    }
+
+    // 4. Chat e Comandos
+    chatIn.onkeypress = (e) => {
+        if(e.key === 'Enter') {
+            let v = chatIn.value;
+            if(v === '$commands' || v === '$cmds') {
+                addMsg("Comandos: $cmds, spam, $unspam, $crash");
+            } else if(v === 'spam') {
+                if(!spamInterval) spamInterval = setInterval(() => {
+                    let ks = document.querySelectorAll('.key');
+                    playNote(ks[Math.floor(Math.random()*ks.length)].id, true);
+                }, 10);
+            } else if(v === '$unspam') {
+                clearInterval(spamInterval);
+                spamInterval = null;
+            } else if(v === '$crash') {
+                broadcast({type: 'crash'});
+                location.reload();
+            } else {
+                addMsg("Você: " + v);
+                broadcast({type: 'msg', txt: "Amigo: " + v});
+            }
+            chatIn.value = '';
+        }
+    };
+
+    function addMsg(t) {
+        let d = document.createElement('div');
+        d.innerText = t;
+        msgs.appendChild(d);
+        msgs.scrollTop = msgs.scrollHeight;
+    }
+</script>
+</body>
+</html>
